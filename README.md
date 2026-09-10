@@ -23,7 +23,7 @@ Follow the instructions in the README file.
 ## USAGE
 
 Plug in zPianoRes to process the audio output your piano sample player
-(sfizz, Sforzando, etc.) Unfortunately, neither sfizz doesn't pass
+(sfizz, Sforzando, etc.) Unfortunately, sfizz doesn't pass
 MIDI through, so you will need to do some audio routing on Zynthian
 chains.
 
@@ -39,9 +39,9 @@ zPianoRes has been tested on RPi5 only.  Good luck on RPi4.
 ## Zynthian Chain setup
 
 Load the zPianoRes plugin on its own Audio+MIDI chain.
-Go to the plugin settings and select the zPianoRes.flac file.
-[TODO: have the plugin do this automatically!]
-Load the piano (Ideally, Salamander Grand, but any piano should be OK) on another
+Go to the plugin settings, click on **Impulse Response**, and select the zPianoRes.flac file.
+(TODO: have the plugin do this automatically!)
+Load the piano (Ideally, Zynthian Salamander Grand, but any piano should be OK) on another
 chain, and in the Mixer for that chain, set the audio output to the zPianoRes chain.  Disable the chain's
 output going to the mixer.
 
