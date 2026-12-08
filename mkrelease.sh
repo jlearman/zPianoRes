@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-# After building Zynthian, copy build folder as Artifacts/zPianoRes.lv2,
-# and run this script to build the release.
+# After building Zynthian, run this script to build the release.
 
 PLUGNAME=zPianoRes
 
@@ -21,33 +20,20 @@ else
 fi
 read -p "Version = '$VERSION'. Hit ENTER to continue" ANSWER
 
-if $ZYN ; then
-    FORMAT=lv2
-    ARCH=zyn-$FORMAT
-    BUILDDIR=Artifacts
-else
-    FORMAT=vst3
-    ARCH=win-x64-$FORMAT
-    BUILDDIR=Builds/VisualStudio2026/x64/Release/VST3/
-fi
+FORMAT=lv2
+ARCHITECTURE=$FORMAT-arm64
+BUILDDIR=build
 
-ZIP=$PLUGNAME-$VERSION-$ARCH.zip
+ZIP=$PLUGNAME-$ARCHITECTURE.tar.gz
 
 set -ex
 
-if false && $ZYN ; then
-    # for JUCE projects only, add priories to Juce-produced lv2 ttl file
-    ./fixttl.sh Artifacts/$PLUGNAME.lv2/dsp.ttl > tmp
-    mv tmp Artifacts/$PLUGNAME.lv2/dsp.ttl
-fi
-
+TMPDIR=/tmp/$PLUGNAME
+rm -rf  $TMPDIR
+mkdir -p $TMPDIR
+rm -rf Artifacts
 mkdir -p Artifacts
-rm -f Artifacts/$ZIP
-zip -r Artifacts/$ZIP presets/ir/
 
-cd $BUILDDIR
-zip -r $OLDPWD/Artifacts/$ZIP $PLUGNAME.$FORMAT
-cd -
-
-cd release-readme
-zip -r $OLDPWD/Artifacts/$ZIP README-$ARCH.txt
+cp -r $BUILDDIR $TMPDIR/$PLUGNAME.$FORMAT
+cp release-readme/README-$ARCHITECTURE.txt $TMPDIR
+tar -czvf Artifacts/$ZIP -C $TMPDIR .
