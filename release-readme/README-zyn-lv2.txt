@@ -7,13 +7,13 @@ Then restart Zynthian.
 
 Alternatively, go to SOFTWARE -> Engines and click "Install Plugin."
 
-In either case, copy the IR file fromto where Zynthian UI will find it:
+In either case, copy the IR file from where Zynthian UI will find it:
 
 cp /zynthian/zynthian-plugins/lv2/zPianoRes.lv2/ir/PianoRes.flac /zynthian/zynthian-my-data/files/IRs/
-  # or
+  or
 cp /zynthian/zynthian-my-data/presets/lv2/zPianoRes.lv2/ir/PianoRes.flac /zynthian/zynthian-my-data/files/IRs/
 
-(depending on install method)
+(depending on install method.)
 
 When you load the plugin, use its controls to load this file as the Impulse Response.
 
