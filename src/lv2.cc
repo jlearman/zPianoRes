@@ -104,7 +104,7 @@ struct zeroConvolv {
 		input[0]    = input[1] = NULL;
 		output[0]   = output[1] = NULL;
 		p_latency   = NULL;
-		p_ctrl[0]   = p_ctrl[1] = p_ctrl [2] = p_ctrl [3] = NULL;
+		p_ctrl[0]   = p_ctrl[1] = p_ctrl [2] = p_ctrl [3] = p_ctrl [4] = NULL;
 		control     = NULL;
 		notify      = NULL;
 		clv_online  = clv_offline = NULL;
@@ -122,12 +122,14 @@ struct zeroConvolv {
 	float const* input[2];
 	float*       output[2];
 	float*       p_latency;
-	float*       p_ctrl[4];
+	float*       p_ctrl[5];
 
 	/* settings */
 	bool  buffered;
 	float db_dry;
 	float db_wet;
+	float db_sustain;
+	bool  db_sustain_changed;
 
 	float dry_coeff;
 	float dry_target;
@@ -364,6 +366,8 @@ instantiate (const LV2_Descriptor*     descriptor,
 	self->dry_target  = 0.f;
 	self->tc64        = 2950.f / rate; // ~20Hz for 90%
 	self->pset_dirty  = true;
+	self->db_sustain  = 0.f;
+	self->db_sustain_changed = false;
 
 	lv2_atom_forge_init (&self->forge, map);
 
@@ -410,6 +414,7 @@ connect_port (LV2_Handle instance,
 		case 0:
 			self->midi_in = (LV2_Atom_Sequence*)data;
 			fprintf(stderr, "=================================== connect MIDI in\n");
+			fflush(stderr);
 			break;
 		case 1:
 			self->p_latency = (float*)data;
@@ -428,6 +433,7 @@ connect_port (LV2_Handle instance,
 			break;
 		default:
 			fprintf(stderr, "=================================== CONNECT default\n");
+			fflush(stderr);
 			break;
 	}
 }
@@ -436,6 +442,7 @@ static void
 activate (LV2_Handle instance)
 {
 	fprintf(stderr, "ACTIVATE\n");
+	fflush(stderr);
 	zeroConvolv* self = (zeroConvolv*)instance;
 	if (self->clv_online) {
 		self->clv_online->reset ();
@@ -466,6 +473,24 @@ run (LV2_Handle instance, uint32_t n_samples)
 		return;
 	}
 
+	// Handle sustain up/down
+	//
+	// We get this from either of two possible sources:
+	//   MIDI sustain input (CC 64)
+	//   UI sustain control
+	// The UI sustain control allows the plugin to be placed following
+	// a sampled piano plugin (e.g., sfizz or sforzando) in the same
+	// chain.  Sadly, most instrument plugins do not pass MIDI.
+	// For hosts (like Zynthian) that allow mapping a MIDI event to a
+	// plugin UI control, our UI sustain control supports that.
+	//
+	// We follow whichever input changed most recently.
+
+	float new_sustain_level = sustain_level;
+
+	if (self->db_sustain_changed) {
+		new_sustain_level = self->db_sustain;
+	}
 	LV2_ATOM_SEQUENCE_FOREACH(self->midi_in, ev) {
 		// handle MIDI event
 		// TODO: use map to check event URL, see patch_Get
@@ -477,17 +502,23 @@ run (LV2_Handle instance, uint32_t n_samples)
 			// check for sustain pedal (CC 64)
 			if (controller == 64) {
 				if (value >= 64) {
-					if (sustain_level == 0.0) {
-						self->clv_online->clear ();
-					}
-					sustain_level = 1.0;
-					// TODO: switch to alternate convolver to start with an empty one.
+					new_sustain_level = 1.f;
 				} else {
-					sustain_level = 0.0;
+					new_sustain_level = 0.f;
 				}
-				self->clv_online->set_output_gain (db_to_coeff (self->db_dry), sustain_level * db_to_coeff (self->db_wet), true);
 			}
 		}
+	}
+
+	if (new_sustain_level != sustain_level) {
+		fprintf(stderr, "============================ SUS %f\n", new_sustain_level); fflush(stderr);
+		sustain_level = new_sustain_level;
+		if (sustain_level == 0.f) {
+			// Clear convolver on pedal up.  Could cause an output step.
+			// TODO: instead, switch to alternate convolver on pedal down to start with an empty one.
+			self->clv_online->clear ();
+		}
+		self->clv_online->set_output_gain (db_to_coeff (self->db_dry), sustain_level * db_to_coeff (self->db_wet), true);
 	}
 
 	const bool buffered = self->buffered;
@@ -1105,10 +1136,10 @@ connect_port_cfg (LV2_Handle instance,
 		case 1:
 			self->notify = (LV2_Atom_Sequence*)data;
 			break;
-		case 2:
-		case 3:
-		case 4:
-		case 5:
+		case 2: // buffered
+		case 3: // dry
+		case 4: // wet
+		case 5: // sustain proxy (for Zynthian)
 			self->p_ctrl[port - 2] = (float*)data;
 			break;
 		default:
@@ -1149,8 +1180,17 @@ run_cfg (LV2_Handle instance, uint32_t n_samples)
 	self->buffered = *self->p_ctrl[0] > 0;
 	bool enabled   = *self->p_ctrl[3] > 0;
 
-	float db_dry = *self->p_ctrl[1];
+	// float db_dry = *self->p_ctrl[1];
+	float db_dry = 1.f;
 	float db_wet = *self->p_ctrl[2];
+
+	bool db_sustain = (*self->p_ctrl[1] > 0? 1.f : 0.f);
+	if (self->db_sustain != db_sustain)  {
+		self->db_sustain = db_sustain;
+		self->db_sustain_changed = true;
+	} else {
+		self->db_sustain_changed = false;
+	}
 
 	if (!enabled) {
 		db_dry = 0;
